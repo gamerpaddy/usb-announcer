@@ -1,0 +1,45 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write   # needed to attach the exe to a release when a v* tag is pushed
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # build.cmd uses the C# compiler that ships with Windows (.NET Framework 4.x): no SDK needed.
+      - name: Build UsbAnnouncer.exe
+        shell: cmd
+        run: build.cmd
+
+      - name: Checksum
+        shell: pwsh
+        run: |
+          $h = (Get-FileHash UsbAnnouncer.exe -Algorithm SHA256).Hash.ToLower()
+          "$h  UsbAnnouncer.exe" | Set-Content -Encoding ascii UsbAnnouncer.exe.sha256
+          Get-Content UsbAnnouncer.exe.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UsbAnnouncer
+          path: |
+            UsbAnnouncer.exe
+            UsbAnnouncer.exe.sha256
+          if-no-files-found: error
+
+      # Tagging e.g. v1.0.0 publishes a GitHub release with the exe attached.
+      - name: Create release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" UsbAnnouncer.exe UsbAnnouncer.exe.sha256 --generate-notes --title "${{ github.ref_name }}"

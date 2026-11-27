@@ -1,0 +1,10 @@
+# build output
+*.exe
+*.pdb
+
+# Claude Code local session data
+.claude/
+
+# local debug renders
+*.png
+!docs/screenshots/*.png
