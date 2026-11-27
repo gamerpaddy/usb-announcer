@@ -3,10 +3,9 @@
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v2">
     <security>
       <requestedPrivileges>
-        <!-- highestAvailable: SMART (drive health) needs administrator rights, like CrystalDiskInfo. Admin accounts get an
-             elevated token (silently when UAC is set to "elevate without prompting"), standard users run unelevated
-             and simply get no drive health. -->
-        <requestedExecutionLevel level="highestAvailable" uiAccess="false" />
+        <!-- asInvoker: the app always starts. SATA SMART needs administrator rights; the app relaunches itself elevated
+             on request (setting "Run as administrator") and falls back to running without SATA health if that fails. -->
+        <requestedExecutionLevel level="asInvoker" uiAccess="false" />
       </requestedPrivileges>
     </security>
   </trustInfo>

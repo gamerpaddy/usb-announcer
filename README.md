@@ -38,7 +38,7 @@ Right-click the tray icon:
 | Hide during fullscreen apps | Skip toasts while a fullscreen app / presentation is running |
 | Also non-USB removable devices | Also announce non-USB devices that Windows flags as removable |
 | Start with Windows | Adds / removes the autostart entry (`HKCU\...\Run`) |
-| Restart as administrator | Only shown when not elevated, see below |
+| Run as administrator (SATA drive health) | Relaunch elevated at start, see [Drive health](#drive-health) |
 | Open event log | `%LocalAppData%\UsbAnnouncer\events.log` |
 
 In the history window you can set how long a toast stays (0 = no popups), toggle autostart, clear the history, and name the selected device.
@@ -55,7 +55,9 @@ SMART has no official "health percentage", so it is estimated:
 
 Limitations:
 
-- Reading SMART needs **administrator rights** (same as CrystalDiskInfo). The exe's manifest is `highestAvailable`: admin accounts run elevated (silently if UAC is set to *elevate without prompting*, otherwise you get a UAC prompt, and Windows will not autostart elevated programs without one), standard accounts run unelevated and simply get no health line.
+- **NVMe health works without administrator rights.** Reading SMART of **SATA** SSDs/HDDs needs them (same as CrystalDiskInfo).
+- The app itself always runs as a normal user, so it always starts. The tray option **Run as administrator (SATA drive health)** makes it relaunch itself elevated at startup. If that is declined or not possible (no admin account, UAC prompt cancelled, ...), it just keeps running unelevated and shows no health for SATA drives. Everything else is unaffected.
+- That option defaults to *on* only if UAC is set to *elevate without prompting* (then it is invisible), otherwise to *off* so you are not asked at every login. Windows will not start an elevated program from autostart without a prompt, which is why it is opt-in.
 - USB enclosures only work if their bridge chip passes SMART through. Drives that cannot be read (this includes plain USB flash sticks, which have no SMART) show no health line.
 
 ## Build from source

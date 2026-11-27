@@ -829,6 +829,25 @@ namespace UsbAnnouncer
             }
         }
 
+        // Relaunch elevated at start (for SATA SMART). Default: only where that is silent (UAC "elevate without prompting").
+        public static bool ElevateForSmart
+        {
+            get
+            {
+                try
+                {
+                    using (RegistryKey k = Registry.CurrentUser.OpenSubKey(Key))
+                    {
+                        object v = k == null ? null : k.GetValue("ElevateForSmart");
+                        if (v != null) return Convert.ToInt32(v) != 0;
+                    }
+                }
+                catch { }
+                return Elevation.CanElevateSilently();
+            }
+            set { Set("ElevateForSmart", value); }
+        }
+
         public static bool IncludeOther
         {
             get { return Get("IncludeOther", false); }
@@ -910,6 +929,73 @@ namespace UsbAnnouncer
                 }
                 catch { }
             }
+        }
+    }
+
+    static class Elevation
+    {
+        [DllImport("advapi32.dll", SetLastError = true)]
+        static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+
+        [DllImport("advapi32.dll", SetLastError = true)]
+        static extern bool GetTokenInformation(IntPtr token, int infoClass, out int value, int len, out int ret);
+
+        [DllImport("kernel32.dll")]
+        static extern IntPtr GetCurrentProcess();
+
+        [DllImport("kernel32.dll")]
+        static extern bool CloseHandle(IntPtr h);
+
+        public static bool IsElevated
+        {
+            get
+            {
+                try
+                {
+                    using (System.Security.Principal.WindowsIdentity id = System.Security.Principal.WindowsIdentity.GetCurrent())
+                        return new System.Security.Principal.WindowsPrincipal(id)
+                            .IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+                }
+                catch { return false; }
+            }
+        }
+
+        // True for an administrator account whose UAC is set to "elevate without prompting": relaunching elevated is
+        // then invisible. Used as the default of the setting so nobody gets a UAC prompt at every login unasked.
+        public static bool CanElevateSilently()
+        {
+            try
+            {
+                IntPtr tok;
+                if (!OpenProcessToken(GetCurrentProcess(), 0x8 /*TOKEN_QUERY*/, out tok)) return false;
+                try
+                {
+                    int type, ret;   // TokenElevationType: 1 default, 2 full, 3 limited (admin account, not elevated)
+                    if (!GetTokenInformation(tok, 18, out type, 4, out ret) || (type != 2 && type != 3)) return false;
+                }
+                finally { CloseHandle(tok); }
+                using (RegistryKey k = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System"))
+                {
+                    if (k == null) return false;
+                    object lua = k.GetValue("EnableLUA"), consent = k.GetValue("ConsentPromptBehaviorAdmin");
+                    return lua != null && Convert.ToInt32(lua) == 1 && consent != null && Convert.ToInt32(consent) == 0;
+                }
+            }
+            catch { return false; }
+        }
+
+        // Starts an elevated copy of this exe. False if that was refused (UAC declined, no rights, ...).
+        public static bool Relaunch()
+        {
+            try
+            {
+                ProcessStartInfo psi = new ProcessStartInfo(Application.ExecutablePath, "--restarted");
+                psi.UseShellExecute = true;
+                psi.Verb = "runas";
+                Process.Start(psi);
+                return true;
+            }
+            catch { return false; }
         }
     }
 
@@ -1838,22 +1924,23 @@ namespace UsbAnnouncer
             menu.Items.Add(auto);
             menu.Opening += delegate { auto.Checked = Settings.AutoStart; };   // may have been changed in the settings window
 
-            if (!IsAdmin())
+            // SATA SSD/HDD health (SMART) needs administrator rights; NVMe health, volumes and everything else do not.
+            // Opt-in: on start the app tries to relaunch itself elevated; if that fails or is declined it just keeps
+            // running unelevated (no SATA health).
+            ToolStripMenuItem elev = new ToolStripMenuItem("Run as administrator (SATA drive health)");
+            elev.CheckOnClick = true; elev.Checked = Settings.ElevateForSmart;
+            elev.ToolTipText = "Needed to read SMART of SATA SSDs/HDDs. Applies at the next start; if administrator rights "
+                + "are refused the app keeps running without SATA health.";
+            elev.Click += delegate
             {
-                // SMART needs administrator rights; Windows cannot start an elevated app from the Run key without a prompt.
-                menu.Items.Add("Restart as administrator (drive health)", null, delegate
+                Settings.ElevateForSmart = elev.Checked;
+                if (elev.Checked && !Elevation.IsElevated)
                 {
-                    try
-                    {
-                        ProcessStartInfo psi = new ProcessStartInfo(Application.ExecutablePath, "--restarted");
-                        psi.UseShellExecute = true;
-                        psi.Verb = "runas";
-                        Process.Start(psi);
-                        ExitThread();
-                    }
-                    catch { }   // UAC prompt declined: keep running as before
-                });
-            }
+                    if (Elevation.Relaunch()) ExitThread();
+                    else { Settings.ElevateForSmart = false; elev.Checked = false; }   // declined / not possible: fall back
+                }
+            };
+            menu.Items.Add(elev);
 
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Open event log", null, delegate
@@ -1867,17 +1954,6 @@ namespace UsbAnnouncer
             });
             menu.Items.Add("Exit", null, delegate { ExitThread(); });
             return menu;
-        }
-
-        static bool IsAdmin()
-        {
-            try
-            {
-                using (System.Security.Principal.WindowsIdentity id = System.Security.Principal.WindowsIdentity.GetCurrent())
-                    return new System.Security.Principal.WindowsPrincipal(id)
-                        .IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
-            }
-            catch { return false; }
         }
 
         static Icon MakeIcon()
@@ -1946,6 +2022,10 @@ namespace UsbAnnouncer
             using (mutex)
             {
                 if (!created) return 0;
+
+                // Optional elevation for SATA SMART. The mutex stays held until we exit; the elevated copy waits for it.
+                // Any failure (UAC declined, no admin rights, ...) simply means we carry on unelevated.
+                if (!restarted && Settings.ElevateForSmart && !Elevation.IsElevated && Elevation.Relaunch()) return 0;
 
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
