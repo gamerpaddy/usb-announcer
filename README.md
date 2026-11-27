@@ -5,10 +5,13 @@ A tiny Windows tray app that pops up a short, non-intrusive toast next to the ta
 Single C# file, no dependencies, no installer. Builds with the compiler that ships with Windows.
 
 ## Screenshots
+<img width="385" height="261" alt="explorer_nGRuTJ6MGT" src="https://github.com/user-attachments/assets/583c9832-7750-49db-9e3a-de9c68c3b80d" />
+<img width="380" height="147" alt="explorer_7PrDc99qij" src="https://github.com/user-attachments/assets/99426934-0824-4d93-991d-e45b53419cbb" />
+<img width="390" height="148" alt="explorer_bpJtpO4z9w" src="https://github.com/user-attachments/assets/90034851-f0c2-4750-b125-d87ffab61a88" />
+<img width="388" height="144" alt="Wt1xNeu1LS" src="https://github.com/user-attachments/assets/79266da0-5677-4bfb-91fb-f6393cf4a101" />
 
-![Toast](docs/screenshots/toast.png)
+<img width="1071" height="509" alt="UsbAnnouncer_IN0jX3O3uT" src="https://github.com/user-attachments/assets/92304520-b8cf-4580-ba67-d2fdee736a25" />
 
-![History window](docs/screenshots/history.png)
 
 ## Features
 
